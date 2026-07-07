@@ -6,8 +6,9 @@ const Usuario = sequelize.define('Usuario', {
   firebaseUid: { type: DataTypes.STRING, allowNull: false, unique: true, field: 'firebase_uid' },
   email: { type: DataTypes.STRING, allowNull: false, unique: true },
   nombre: { type: DataTypes.STRING, allowNull: false },
+  apellido: { type: DataTypes.STRING, allowNull: false, defaultValue: '' },
   rol: {
-    type: DataTypes.ENUM('PACIENTE', 'ADMINISTRATIVO', 'DIRECCION'),
+    type: DataTypes.ENUM('PACIENTE', 'ADMINISTRATIVO', 'DIRECCION', 'MEDICO'),
     allowNull: false,
     defaultValue: 'PACIENTE'
   },

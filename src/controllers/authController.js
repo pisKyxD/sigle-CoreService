@@ -10,9 +10,14 @@ const obtenerUsuario = async (req, res, next) => {
 
 const obtenerOCrear = async (req, res, next) => {
   try {
-    const { firebaseUid, email, nombre } = req.body;
+    const { firebaseUid, email, nombre, apellido } = req.body;
     if (!firebaseUid || !email) return res.status(400).json({ error: 'firebaseUid y email son obligatorios' });
-    const usuario = await service.obtenerOCrearUsuario(firebaseUid, email, nombre || email.split('@')[0]);
+    const usuario = await service.obtenerOCrearUsuario(
+      firebaseUid,
+      email,
+      nombre || email.split('@')[0],
+      apellido || ''
+    );
     res.json(usuario);
   } catch (e) { next(e); }
 };
