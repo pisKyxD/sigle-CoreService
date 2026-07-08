@@ -1,23 +1,44 @@
-# Sigle-Front
+# Sigle-CoreService
 
-Frontend del sistema SIGLE desarrollado con React y Vite. Cuenta con tres portales según el rol del usuario: Dashboard administrativo, Portal Médico y Portal Paciente, además de una página 404 personalizada.
+Microservicio central del sistema SIGLE. Maneja usuarios/roles, establecimientos de la red asistencial, configuración de notificaciones y el dashboard de métricas generales.
+
+> Migrado desde Spring Boot (Java) a Node.js / Express / Sequelize.
 
 ## Stack
 
-- React 19
-- Vite
-- React Router DOM
-- Firebase Authentication
-- Vitest + Testing Library (testing)
-- Nginx (servir build en producción)
+- Node.js 20
+- Express 4
+- Sequelize + MySQL2
+- axios (consulta métricas a ListasService y CitasService)
+- Eureka (registro de servicio)
+- Jest + Supertest (testing)
 - pnpm (gestor de paquetes)
 
 ## Requisitos
 
-- Node.js 18+
+- Node.js 20+
 - pnpm (`npm install -g pnpm`)
-- Proyecto Firebase con Email/Password habilitado
-- API Gateway corriendo
+- MySQL corriendo, con la base de datos creada (Sequelize la sincroniza sola al levantar el servicio)
+
+## Variables de entorno
+
+Copiar `.env.example` a `.env`:
+
+```env
+PORT=8080
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=db_coreservice
+DB_USER=root
+DB_PASSWORD=tu_password
+
+LISTAS_SERVICE_URL=http://localhost:8081
+CITAS_SERVICE_URL=http://localhost:10000
+
+EUREKA_HOST=localhost
+EUREKA_PORT=8761
+INSTANCE_HOST=localhost
+```
 
 ## Instalación
 
@@ -26,22 +47,66 @@ pnpm install
 pnpm dev
 ```
 
-Disponible en `http://localhost:5173`
+Disponible en `http://localhost:8080`
 
-## Variables de entorno
+## Docker
 
-Copiar `.env.example` a `.env` y completar con los datos del proyecto Firebase:
-
-```env
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_STORAGE_BUCKET=
-VITE_FIREBASE_MESSAGING_SENDER_ID=
-VITE_FIREBASE_APP_ID=
-VITE_FIREBASE_MEASUREMENT_ID=
-VITE_API_BASE_URL=http://localhost:8090
+```bash
+docker build -t sigle-core-service .
+docker run -p 8080:8080 sigle-core-service
 ```
+
+## Endpoints
+
+### Auth / Usuarios
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/auth/usuario/:uid` | Obtener usuario por UID de Firebase |
+| POST | `/api/auth/usuario` | Obtener o crear usuario (se llama en cada login desde el Front) |
+| PUT | `/api/auth/usuario/:id/rol` | Cambiar rol del usuario |
+
+### Establecimientos
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/establecimientos` | Listar activos |
+| GET | `/api/establecimientos/:id` | Obtener por ID |
+| POST | `/api/establecimientos` | Crear |
+| DELETE | `/api/establecimientos/:id` | Borrado lógico |
+
+### Notificaciones (config)
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/notificaciones/config` | Listar configuraciones activas |
+| GET | `/api/notificaciones/config/:id` | Obtener por ID |
+| PUT | `/api/notificaciones/config/:id/estado` | Activar o desactivar canal |
+
+### Dashboard
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/dashboard/metricas` | Métricas generales (consulta ListasService y CitasService, con fallback si alguno no responde) |
+
+## Roles de usuario
+
+`obtenerOCrearUsuario` se llama en cada login desde el Front (`POST /api/auth/usuario`). Si el usuario no existe, se crea con el rol que corresponda:
+
+| Rol | Cómo se asigna |
+|---|---|
+| `PACIENTE` | Rol por defecto para cualquier correo que no coincida con los dominios corporativos |
+| `MEDICO` | Automático si el email termina en `@rednorte-medico.com` |
+| `ADMINISTRATIVO` | Se asigna manualmente vía `PUT /api/auth/usuario/:id/rol` (ver nota abajo) |
+| `DIRECCION` | Se asigna manualmente vía `PUT /api/auth/usuario/:id/rol` |
+
+> **Nota:** existe una constante `DOMINIO_ADMIN = '@rednorte-admin.com'` reservada en `authService.js` para replicar la misma lógica automática que ya tiene `MEDICO`, pero la detección automática de administradores por dominio todavía está en desarrollo — por ahora `ADMINISTRATIVO`/`DIRECCION` se asignan a mano con el endpoint de cambio de rol.
+
+El Front nunca decide el rol por su cuenta: siempre confía en el valor que retorna este servicio.
+
+## Patrones
+
+**Service + modelo Sequelize:** cada entidad (`Usuario`, `Establecimiento`, `NotificacionConfig`) tiene su propio servicio con la lógica de negocio, separado del controller.
+
+**Borrado lógico:** los establecimientos no se eliminan de la BD, se marca `activo = false` para conservar el historial.
+
+**Resiliencia del dashboard:** `dashboardService.obtenerMetricas()` consulta ListasService y CitasService por separado; si alguno falla o no responde, se retorna `'no disponible'` para esa parte en vez de que falle todo el endpoint.
 
 ## Tests
 
@@ -49,69 +114,41 @@ VITE_API_BASE_URL=http://localhost:8090
 pnpm test
 ```
 
-Corre con Vitest + Testing Library. Incluye tests de `LoginView`, `NavbarView`, `DashboardView` y `PortalPacienteView`.
+Corre con Jest + Supertest, usando mocks del modelo Sequelize (no requiere BD real).
 
-## Build producción
-
-```bash
-pnpm build
-```
-
-## Docker
-
-Build multi-stage: compila con Vite y sirve el resultado con Nginx.
+### Tests con Docker
 
 ```bash
-docker build -t sigle-front .
-docker run -p 8080:80 sigle-front
+docker build -f Dockerfile.test -t core-tests .
+docker run --rm core-tests
 ```
 
-`nginx.conf` redirige todas las rutas a `index.html` para que funcione el enrutamiento de React Router (SPA).
+## Health
+GET http://localhost:8080/actuator/health
 
 ## Estructura
 src/
-├── components/
-│   ├── Login/
-│   │   ├── LoginContainer.jsx   # lógica de auth Firebase
-│   │   └── LoginView.jsx        # formulario login/registro
-│   └── Navbar/
-│       └── NavbarView.jsx
-├── pages/
-│   ├── Dashboard/                # Vista ADMIN
-│   │   ├── DashboardContainer.jsx
-│   │   └── DashboardView.jsx
-│   ├── Medico/                   # Vista MEDICO
-│   │   ├── MedicoContainer.jsx
-│   │   └── MedicoView.jsx
-│   ├── PortalPaciente/           # Vista PACIENTE
-│   │   ├── PortalPacienteContainer.jsx
-│   │   └── PortalPacienteView.jsx
-│   └── NotFound/
-│       └── NotFoundView.jsx
-├── firebase.js
-└── App.jsx
-
-## Roles y rutas
-
-El rol **no** se determina en el Front por el texto del email; se sincroniza con CoreService en cada login.
-
-1. Al iniciar sesión, `App.jsx` llama a `POST /api/auth/usuario` (CoreService) con el `firebaseUid` y el `email` del usuario. Esto crea al usuario la primera vez, o simplemente lo retorna si ya existe.
-2. CoreService decide el rol real (`PACIENTE`, `MEDICO`, `ADMINISTRATIVO` o `DIRECCION`) — por ejemplo, `MEDICO` se asigna automático si el correo termina en el dominio corporativo `@rednorte-medico.com`. Ver el README de CoreService para el detalle completo de esta lógica.
-3. El Front mapea ese rol de backend a la vista que corresponde:
-
-| Rol backend (CoreService) | Rol Front | Ruta | Vista |
-|---|---|---|---|
-| `ADMINISTRATIVO` / `DIRECCION` | `ADMIN` | `/dashboard` | Dashboard administrativo |
-| `MEDICO` | `MEDICO` | `/medico` | Portal Médico |
-| `PACIENTE` (o cualquier otro) | `PACIENTE` | `/paciente` | Portal Paciente |
-| — | — | Ruta no reconocida o rol no reconocido | Página 404 |
-
-El token de Firebase (`getIdToken`) se envía como `Authorization: Bearer <token>` en cada petición al API Gateway.
-
-## Patrones
-
-**Container/View:** los Container manejan estado y llamadas a la API, los View solo renderizan lo que reciben por props.
-
-**Observer:** `onAuthStateChanged` de Firebase detecta cambios en la sesión automáticamente.
-
-**Routing declarativo:** React Router define las rutas protegidas por rol, con `<Navigate>` para redirigir accesos no permitidos.
+├── app.js
+├── index.js
+├── config/
+│   ├── database.js
+│   └── eureka.js
+├── controllers/
+│   ├── authController.js
+│   ├── dashboardController.js
+│   ├── establecimientoController.js
+│   └── notificacionConfigController.js
+├── models/
+│   ├── Usuario.js
+│   ├── Establecimiento.js
+│   └── NotificacionConfig.js
+├── routes/
+│   ├── auth.js
+│   ├── dashboard.js
+│   ├── establecimientos.js
+│   └── notificaciones.js
+└── services/
+├── authService.js            # obtenerOCrearUsuario, cambiarRol, detección de dominio MEDICO
+├── dashboardService.js       # llama a ListasService y CitasService vía axios
+├── establecimientoService.js
+└── notificacionConfigService.js
