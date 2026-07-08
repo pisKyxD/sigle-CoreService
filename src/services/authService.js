@@ -7,6 +7,7 @@ const ROLES_VALIDOS = ['PACIENTE', 'ADMINISTRATIVO', 'DIRECCION', 'MEDICO'];
 // con rol MEDICO. Un usuario con rol DIRECCION/ADMINISTRATIVO puede luego
 // promoverlo a ADMINISTRATIVO usando el endpoint cambiarRol.
 const DOMINIO_MEDICO = '@rednorte-medico.com';
+const DOMINIO_ADMIN = '@rednorte-admin.com';
 
 const esCorreoMedico = (email) => email.toLowerCase().endsWith(DOMINIO_MEDICO);
 
