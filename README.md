@@ -1,114 +1,117 @@
-# Sigle-CoreService
+# Sigle-Front
 
-Microservicio central del sistema SIGLE. Maneja usuarios, establecimientos de la red asistencial y configuración de notificaciones.
+Frontend del sistema SIGLE desarrollado con React y Vite. Cuenta con tres portales según el rol del usuario: Dashboard administrativo, Portal Médico y Portal Paciente, además de una página 404 personalizada.
 
 ## Stack
 
-- Java 17
-- Spring Boot 3.2.5
-- Spring Data JPA
-- MySQL
-- Lombok
+- React 19
+- Vite
+- React Router DOM
+- Firebase Authentication
+- Vitest + Testing Library (testing)
+- Nginx (servir build en producción)
+- pnpm (gestor de paquetes)
 
 ## Requisitos
 
-- Java 17+
-- Maven 3.9+
-- MySQL con la base de datos `db_coreservice` creada
-
-```sql
-CREATE DATABASE db_coreservice;
-```
-
-## Configuración
-
-En `src/main/resources/application.properties`:
-
-```properties
-server.port=8080
-spring.datasource.url=jdbc:mysql://localhost:3306/db_coreservice
-spring.datasource.username=root
-spring.datasource.password=tu_password
-```
+- Node.js 18+
+- pnpm (`npm install -g pnpm`)
+- Proyecto Firebase con Email/Password habilitado
+- API Gateway corriendo
 
 ## Instalación
 
 ```bash
-mvn clean package -DskipTests
-java -jar target/core-service-0.0.1-SNAPSHOT.jar
+pnpm install
+pnpm dev
 ```
 
-Disponible en `http://localhost:8080`
+Disponible en `http://localhost:5173`
 
-## Docker
+## Variables de entorno
 
-```bash
-docker build -t sigle-core-service .
-docker run -p 8080:10000 sigle-core-service
+Copiar `.env.example` a `.env` y completar con los datos del proyecto Firebase:
+
+```env
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_FIREBASE_MEASUREMENT_ID=
+VITE_API_BASE_URL=http://localhost:8090
 ```
-
-## Endpoints
-
-### Auth
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/auth/usuario/{firebaseUid}` | Obtener usuario por UID de Firebase |
-| PUT | `/api/auth/usuario/{id}/rol` | Cambiar rol del usuario |
-
-### Establecimientos
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/establecimientos` | Listar activos |
-| GET | `/api/establecimientos/{id}` | Obtener por ID |
-| POST | `/api/establecimientos` | Crear |
-| DELETE | `/api/establecimientos/{id}` | Borrado lógico |
-
-### Notificaciones (config)
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/notificaciones/config` | Listar configuraciones activas |
-| GET | `/api/notificaciones/config/{id}` | Obtener por ID |
-| PUT | `/api/notificaciones/config/{id}/estado` | Activar o desactivar canal |
-
-### Dashboard
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/dashboard/metricas` | Métricas generales |
-
-## Patrones
-
-**Repository:** `UsuarioRepository`, `EstablecimientoRepository` y `NotificacionConfigRepository` extienden `JpaRepository`. Spring genera la implementación automáticamente, sin necesidad de escribir SQL.
-
-**Borrado lógico:** los establecimientos no se eliminan de la BD, se marca `activo = false` para conservar el historial.
 
 ## Tests
 
 ```bash
-mvn test
+pnpm test
 ```
 
-Incluye tests unitarios (Mockito) para `AuthService`, `EstablecimientoService`, `DashboardService` y `NotificacionConfigService`, y tests de integración (`MockMvc`) para los 4 controllers correspondientes, usando H2 en memoria.
+Corre con Vitest + Testing Library. Incluye tests de `LoginView`, `NavbarView`, `DashboardView` y `PortalPacienteView`.
 
-### Tests con Docker
+## Build producción
 
 ```bash
-docker build -f Dockerfile.test -t core-tests .
-docker run --rm core-tests
+pnpm build
 ```
 
-## Health
+## Docker
 
+Build multi-stage: compila con Vite y sirve el resultado con Nginx.
+
+```bash
+docker build -t sigle-front .
+docker run -p 8080:80 sigle-front
 ```
-GET http://localhost:8080/actuator/health
-```
+
+`nginx.conf` redirige todas las rutas a `index.html` para que funcione el enrutamiento de React Router (SPA).
 
 ## Estructura
+src/
+├── components/
+│   ├── Login/
+│   │   ├── LoginContainer.jsx   # lógica de auth Firebase
+│   │   └── LoginView.jsx        # formulario login/registro
+│   └── Navbar/
+│       └── NavbarView.jsx
+├── pages/
+│   ├── Dashboard/                # Vista ADMIN
+│   │   ├── DashboardContainer.jsx
+│   │   └── DashboardView.jsx
+│   ├── Medico/                   # Vista MEDICO
+│   │   ├── MedicoContainer.jsx
+│   │   └── MedicoView.jsx
+│   ├── PortalPaciente/           # Vista PACIENTE
+│   │   ├── PortalPacienteContainer.jsx
+│   │   └── PortalPacienteView.jsx
+│   └── NotFound/
+│       └── NotFoundView.jsx
+├── firebase.js
+└── App.jsx
 
-```
-src/main/java/coreService/
-├── config/
-├── controller/
-├── model/
-├── repository/
-└── service/
-```
+## Roles y rutas
+
+El rol **no** se determina en el Front por el texto del email; se sincroniza con CoreService en cada login.
+
+1. Al iniciar sesión, `App.jsx` llama a `POST /api/auth/usuario` (CoreService) con el `firebaseUid` y el `email` del usuario. Esto crea al usuario la primera vez, o simplemente lo retorna si ya existe.
+2. CoreService decide el rol real (`PACIENTE`, `MEDICO`, `ADMINISTRATIVO` o `DIRECCION`) — por ejemplo, `MEDICO` se asigna automático si el correo termina en el dominio corporativo `@rednorte-medico.com`. Ver el README de CoreService para el detalle completo de esta lógica.
+3. El Front mapea ese rol de backend a la vista que corresponde:
+
+| Rol backend (CoreService) | Rol Front | Ruta | Vista |
+|---|---|---|---|
+| `ADMINISTRATIVO` / `DIRECCION` | `ADMIN` | `/dashboard` | Dashboard administrativo |
+| `MEDICO` | `MEDICO` | `/medico` | Portal Médico |
+| `PACIENTE` (o cualquier otro) | `PACIENTE` | `/paciente` | Portal Paciente |
+| — | — | Ruta no reconocida o rol no reconocido | Página 404 |
+
+El token de Firebase (`getIdToken`) se envía como `Authorization: Bearer <token>` en cada petición al API Gateway.
+
+## Patrones
+
+**Container/View:** los Container manejan estado y llamadas a la API, los View solo renderizan lo que reciben por props.
+
+**Observer:** `onAuthStateChanged` de Firebase detecta cambios en la sesión automáticamente.
+
+**Routing declarativo:** React Router define las rutas protegidas por rol, con `<Navigate>` para redirigir accesos no permitidos.
