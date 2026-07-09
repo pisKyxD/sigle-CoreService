@@ -2,19 +2,26 @@ const Usuario = require('../models/Usuario');
 
 const ROLES_VALIDOS = ['PACIENTE', 'ADMINISTRATIVO', 'DIRECCION', 'MEDICO'];
 
-// Dominio corporativo de RedNorte para personal médico/administrativo.
-// Cualquier cuenta que se registre con este dominio ingresa automáticamente
-// con rol MEDICO. Un usuario con rol DIRECCION/ADMINISTRATIVO puede luego
-// promoverlo a ADMINISTRATIVO usando el endpoint cambiarRol.
+// Dominios corporativos de RedNorte para personal médico/administrativo.
+// Una cuenta que se registre con DOMINIO_MEDICO ingresa automáticamente
+// con rol MEDICO, y una que se registre con DOMINIO_ADMIN ingresa con rol
+// ADMINISTRATIVO. Un usuario con rol DIRECCION/ADMINISTRATIVO puede luego
+// cambiar el rol de cualquier cuenta usando el endpoint cambiarRol.
 const DOMINIO_MEDICO = '@rednorte-medico.com';
 const DOMINIO_ADMIN = '@rednorte-admin.com';
 
 const esCorreoMedico = (email) => email.toLowerCase().endsWith(DOMINIO_MEDICO);
+const esCorreoAdmin = (email) => email.toLowerCase().endsWith(DOMINIO_ADMIN);
 
 const obtenerOCrearUsuario = async (firebaseUid, email, nombre, apellido) => {
   let usuario = await Usuario.findOne({ where: { firebaseUid } });
   if (!usuario) {
-    const rol = esCorreoMedico(email) ? 'MEDICO' : 'PACIENTE';
+    let rol = 'PACIENTE';
+    if (esCorreoAdmin(email)) {
+      rol = 'ADMINISTRATIVO';
+    } else if (esCorreoMedico(email)) {
+      rol = 'MEDICO';
+    }
     usuario = await Usuario.create({ firebaseUid, email, nombre, apellido: apellido || '', rol });
   }
   return usuario;
